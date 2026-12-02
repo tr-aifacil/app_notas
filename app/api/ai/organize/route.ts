@@ -9,7 +9,7 @@ const MAX_TRANSCRIPT_CHARS = 12000;
 
 export async function POST(req: Request) {
   try {
-    const supabase = createServerSupabase();
+    const supabase = await createServerSupabase();
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return NextResponse.json({ error: "Não autorizado" }, { status: 401 });
     const { data: profile } = await supabase.from("profile").select("id").eq("id", user.id).single();

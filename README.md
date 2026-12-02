@@ -8,10 +8,16 @@ MVP simples com:
 
 ## 1) Instalação local
 
+Usa Node.js 22 ou 24. O ficheiro `package-lock.json` fixa as versões usadas na compilação.
+
 ```bash
-npm install
+npm ci
 npm run dev
 ```
+
+Para verificar a versão para publicação: `npm run typecheck`, `npm run build` e `npm audit --omit=dev`.
+
+Na Vercel, testa primeiro na versão de pré-visualização: iniciar e terminar sessão, redefinir palavra-passe e abrir a ficha de um utente e um episódio com um perfil clínico de teste. A atualização do Next.js não requer SQL novo.
 
 ## 2) Configurar Supabase
 
