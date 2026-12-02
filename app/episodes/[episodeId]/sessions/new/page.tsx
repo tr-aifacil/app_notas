@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import SectionCard from "@/components/SectionCard";
+import { appendDictation, useSessionVoice } from "@/lib/ai/useSessionVoice";
 import AuthHeader from "@/components/AuthHeader";
 import { useToast } from "@/components/ToastProvider";
 import Spinner from "@/components/Spinner";
@@ -50,6 +51,7 @@ export default function NewSessionPage() {
   const [finishing, setFinishing] = useState(false);
   const [savingSection, setSavingSection] = useState(false);
   const pendingSectionsRef = useRef(0);
+  const voice = useSessionVoice();
   const [finishError, setFinishError] = useState("");
   const creatingSessionRef = useRef<Promise<string> | null>(null);
 
@@ -165,7 +167,7 @@ export default function NewSessionPage() {
   };
 
   const finish = async () => {
-    if (pendingSectionsRef.current > 0 || savingGeneral || finishing) return;
+    if (voice.owner.current || pendingSectionsRef.current > 0 || savingGeneral || finishing) return;
     setFinishing(true);
     setFinishError("");
     try {
@@ -269,7 +271,14 @@ export default function NewSessionPage() {
             description={s.description}
             transcript={transcripts[s.key]}
             finalText={finalTexts[s.key]}
-            onChangeTranscript={(v) => setTranscripts((p) => ({ ...p, [s.key]: v }))}
+
+            voiceLocked={Boolean(voice.activeSection) || savingGeneral || savingSection || finishing}
+            acquireVoice={voice.acquire}
+            releaseVoice={voice.release}
+            onAppendTranscript={(text) => {
+              setTranscripts((prev) => ({ ...prev, [s.key]: appendDictation(prev[s.key], text) }));
+              setFinalTexts((prev) => ({ ...prev, [s.key]: appendDictation(prev[s.key], text) }));
+            }}
             onChangeFinalText={(v) => {
               setFinalTexts((p) => ({ ...p, [s.key]: v }));
             }}
@@ -279,7 +288,7 @@ export default function NewSessionPage() {
 
         <div className="flex justify-end pb-6 pt-2">
           {finishError && <p className="mr-3 text-sm text-state-error" role="alert">{finishError}</p>}
-          <button className="btn-brand-primary px-8 py-3 text-lg" disabled={finishing || savingSection || savingGeneral} onClick={finish} type="button">
+          <button className="btn-brand-primary px-8 py-3 text-lg" disabled={Boolean(voice.activeSection) || finishing || savingSection || savingGeneral} onClick={finish} type="button">
             {finishing ? <span className="inline-flex items-center gap-2"><Spinner className="h-4 w-4" />A guardar...</span> : "Concluir sessão"}
           </button>
         </div>

@@ -11,34 +11,46 @@ type Clinician = { id: string; display_name: string };
 
 export default function PatientsPage() {
   const supabase = createClient();
-  const { success, error: toastError } = useToast();
+  const { success } = useToast();
   const [patients, setPatients] = useState<Patient[]>([]);
+  const [isAdmin, setIsAdmin] = useState(false);
   const [clinicians, setClinicians] = useState<Clinician[]>([]);
   const [selectedClinicianId, setSelectedClinicianId] = useState<string>("");
   const [search, setSearch] = useState("");
   const [name, setName] = useState("");
   const [internalCode, setInternalCode] = useState("");
   const [creatingPatient, setCreatingPatient] = useState(false);
+  const [createError, setCreateError] = useState("");
   const [page, setPage] = useState(0);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState("");
 
-  const loadClinicians = useCallback(async () => {
-    const { data } = await supabase
-      .from("profile")
-      .select("id, display_name")
-      .eq("role", "clinician")
-      .order("display_name", { ascending: true });
+  useEffect(() => {
+    let cancelled = false;
+    const loadRole = async () => {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user || cancelled) return;
+      const { data: profile } = await supabase.from("profile").select("role").eq("id", user.id).maybeSingle();
+      if (cancelled || profile?.role !== "admin") return;
+      setIsAdmin(true);
+      const { data } = await supabase
+        .from("profile")
+        .select("id, display_name")
+        .eq("role", "clinician")
+        .order("display_name", { ascending: true });
 
-    setClinicians(data || []);
+      if (!cancelled) setClinicians(data || []);
+    };
+    void loadRole();
+    return () => { cancelled = true; };
   }, [supabase]);
 
   const loadPatients = useCallback(async () => {
     setLoading(true);
     setLoadError("");
     let patientIds: string[] | null = null;
-    if (selectedClinicianId) {
+    if (isAdmin && selectedClinicianId) {
       const { data: access, error: accessError } = await supabase
         .from("patient_access")
         .select("patient_id")
@@ -71,11 +83,7 @@ export default function PatientsPage() {
       setTotal(count || 0);
     }
     setLoading(false);
-  }, [page, search, selectedClinicianId, supabase]);
-
-  useEffect(() => {
-    loadClinicians();
-  }, [loadClinicians]);
+  }, [isAdmin, page, search, selectedClinicianId, supabase]);
 
   useEffect(() => {
     const timer = window.setTimeout(loadPatients, 250);
@@ -86,16 +94,44 @@ export default function PatientsPage() {
     e.preventDefault();
     if (!name.trim() || !internalCode.trim()) return;
     setCreatingPatient(true);
-    const { error } = await supabase.from("patient").insert({ name: name.trim(), internal_code: internalCode.trim() });
-    setCreatingPatient(false);
-    if (error) {
-      toastError("Erro ao guardar");
-      return;
+    setCreateError("");
+    try {
+      const { data: { user }, error: authError } = await supabase.auth.getUser();
+      if (authError || !user) {
+        setCreateError("A sessão expirou. Entra novamente e volta a tentar.");
+        return;
+      }
+
+      const { data: profile, error: profileError } = await supabase
+        .from("profile")
+        .select("id")
+        .eq("id", user.id)
+        .maybeSingle();
+      if (profileError) {
+        setCreateError("Não foi possível verificar o acesso da conta. Volta a tentar.");
+        return;
+      }
+      if (!profile) {
+        setCreateError("Esta conta ainda não tem um perfil clínico configurado. Pede ao administrador para o criar no Supabase.");
+        return;
+      }
+
+      const { error } = await supabase.from("patient").insert({ name: name.trim(), internal_code: internalCode.trim() });
+      if (error) {
+        setCreateError(error.code === "23505" ? "Já existe um utente com esse código interno." : error.code === "42501"
+          ? "A criação foi recusada pelas permissões da base de dados. Pede ao administrador para verificar as regras de acesso."
+          : "Não foi possível criar o utente. Confirma o código interno e volta a tentar.");
+        return;
+      }
+      success("Guardado com sucesso");
+      setName("");
+      setInternalCode("");
+      loadPatients();
+    } catch {
+      setCreateError("Não foi possível contactar a base de dados. Volta a tentar.");
+    } finally {
+      setCreatingPatient(false);
     }
-    success("Guardado com sucesso");
-    setName("");
-    setInternalCode("");
-    loadPatients();
   };
 
 
@@ -118,6 +154,7 @@ export default function PatientsPage() {
             <button className="btn-brand-primary w-full" disabled={creatingPatient} type="submit">
               {creatingPatient ? "A guardar..." : "Criar paciente"}
             </button>
+            {createError && <p className="text-sm text-state-error" role="alert">{createError}</p>}
           </form>
         </section>
 
@@ -138,7 +175,7 @@ export default function PatientsPage() {
                 onChange={(e) => { setSearch(e.target.value); setPage(0); }}
               />
             </div>
-            <div>
+            {isAdmin && <div>
               <label className="label" htmlFor="patient-clinician">Fisioterapeuta</label>
               <select
                 id="patient-clinician"
@@ -153,7 +190,7 @@ export default function PatientsPage() {
                   </option>
                 ))}
               </select>
-            </div>
+            </div>}
           </div>
 
           {loadError && <p className="text-sm text-state-error" role="alert">{loadError}</p>}
