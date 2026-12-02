@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import SectionCard from "@/components/SectionCard";
+import { appendDictation, useSessionVoice } from "@/lib/ai/useSessionVoice";
 import BackButton from "@/components/BackButton";
 import AuthHeader from "@/components/AuthHeader";
 import { useToast } from "@/components/ToastProvider";
@@ -51,6 +52,7 @@ export default function EditSessionPage() {
   const [savingAll, setSavingAll] = useState(false);
   const [savingSection, setSavingSection] = useState(false);
   const pendingSectionsRef = useRef(0);
+  const voice = useSessionVoice();
   const [saveAllError, setSaveAllError] = useState("");
 
   useEffect(() => {
@@ -142,7 +144,7 @@ export default function EditSessionPage() {
   };
 
   const saveAll = async () => {
-    if (savingAll || savingGeneral || pendingSectionsRef.current > 0) return;
+    if (voice.owner.current || savingAll || savingGeneral || pendingSectionsRef.current > 0) return;
     setSavingAll(true);
     setSaveAllError("");
     try {
@@ -248,7 +250,14 @@ export default function EditSessionPage() {
           description={s.description}
           transcript={transcripts[s.key]}
           finalText={finalTexts[s.key]}
-          onChangeTranscript={(v) => setTranscripts((p) => ({ ...p, [s.key]: v }))}
+
+            voiceLocked={Boolean(voice.activeSection) || savingGeneral || savingSection || savingAll}
+            acquireVoice={voice.acquire}
+            releaseVoice={voice.release}
+            onAppendTranscript={(text) => {
+              setTranscripts((prev) => ({ ...prev, [s.key]: appendDictation(prev[s.key], text) }));
+              setFinalTexts((prev) => ({ ...prev, [s.key]: appendDictation(prev[s.key], text) }));
+            }}
             onChangeFinalText={(v) => {
               setFinalTexts((p) => ({ ...p, [s.key]: v }));
             }}
@@ -258,7 +267,7 @@ export default function EditSessionPage() {
 
       <div className="flex items-center justify-end gap-3 pb-6">
         {saveAllError && <p className="text-sm text-state-error" role="alert">{saveAllError}</p>}
-        <button className="btn-brand-primary" disabled={savingAll || savingGeneral || savingSection} onClick={saveAll} type="button">
+        <button className="btn-brand-primary" disabled={Boolean(voice.activeSection) || savingAll || savingGeneral || savingSection} onClick={saveAll} type="button">
           {savingAll ? "A guardar..." : "Guardar sessão e voltar"}
         </button>
       </div>
