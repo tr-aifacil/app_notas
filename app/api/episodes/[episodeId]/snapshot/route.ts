@@ -1,13 +1,14 @@
 import { NextResponse } from "next/server";
 import { createServerSupabase } from "@/lib/supabase/server";
 
-export async function GET(_: Request, { params }: { params: { episodeId: string } }) {
-  const serverSupabase = createServerSupabase();
+export async function GET(_: Request, { params }: { params: Promise<{ episodeId: string }> }) {
+  const { episodeId } = await params;
+  const serverSupabase = await createServerSupabase();
   const { data: { user } } = await serverSupabase.auth.getUser();
   if (!user) return NextResponse.json({ error: "Não autorizado" }, { status: 401 });
 
   const supabase = serverSupabase;
-  const episode_id = params.episodeId;
+  const episode_id = episodeId;
   const { data: episode, error } = await supabase.from("episode_of_care")
     .select("title, profession, area, start_date, end_date, status")
     .eq("id", episode_id).is("archived_at", null).single();

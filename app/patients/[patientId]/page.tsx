@@ -6,9 +6,10 @@ import EpisodeClassificationBadges from "@/components/EpisodeClassificationBadge
 import PatientAdminPanel from "@/components/PatientAdminPanel";
 import { notFound } from "next/navigation";
 
-export default async function PatientDetail({ params }: { params: { patientId: string } }) {
-  const supabase = createServerSupabase();
-  const { data: patient } = await supabase.from("patient").select("*").eq("id", params.patientId).single();
+export default async function PatientDetail({ params }: { params: Promise<{ patientId: string }> }) {
+  const { patientId } = await params;
+  const supabase = await createServerSupabase();
+  const { data: patient } = await supabase.from("patient").select("*").eq("id", patientId).single();
   if (!patient) notFound();
   const { data: { user } } = await supabase.auth.getUser();
   const { data: ownProfile } = user ? await supabase.from("profile").select("role").eq("id", user.id).single() : { data: null };
@@ -16,13 +17,13 @@ export default async function PatientDetail({ params }: { params: { patientId: s
   const { data: episodes } = await supabase
     .from("episode_of_care")
     .select("*")
-    .eq("patient_id", params.patientId)
+    .eq("patient_id", patientId)
     .is("archived_at", null)
     .order("start_date", { ascending: false });
   const [cliniciansResult, accessResult, archivedResult] = isAdmin ? await Promise.all([
     supabase.from("profile").select("id, display_name").eq("role", "clinician").order("display_name"),
-    supabase.from("patient_access").select("clinician_id").eq("patient_id", params.patientId),
-    supabase.from("episode_of_care").select("id, title").eq("patient_id", params.patientId).not("archived_at", "is", null)
+    supabase.from("patient_access").select("clinician_id").eq("patient_id", patientId),
+    supabase.from("episode_of_care").select("id, title").eq("patient_id", patientId).not("archived_at", "is", null)
   ]) : [{ data: [] }, { data: [] }, { data: [] }];
 
   return (
@@ -41,7 +42,7 @@ export default async function PatientDetail({ params }: { params: { patientId: s
               <p className="text-sm text-slate-600">Resumo de episódios clínicos e evolução terapêutica.</p>
             </div>
           </div>
-          <Link className="btn-brand-primary" href={`/patients/${params.patientId}/episodes/new`}>Novo episódio</Link>
+          <Link className="btn-brand-primary" href={`/patients/${patientId}/episodes/new`}>Novo episódio</Link>
         </div>
       </section>
 

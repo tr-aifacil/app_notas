@@ -12,7 +12,7 @@ export type UserProfileContext = {
 };
 
 export async function requireUserProfile(): Promise<UserProfileContext> {
-  const supabase = createServerSupabase();
+  const supabase = await createServerSupabase();
   const { data: authData } = await supabase.auth.getUser();
 
   if (!authData.user) {
