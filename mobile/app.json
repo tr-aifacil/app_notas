@@ -1,0 +1,17 @@
+{
+  "expo": {
+    "name": "Espaço N Saúde • Voz",
+    "slug": "espaco-n-saude-voz",
+    "version": "0.1.0",
+    "platforms": ["android", "ios"],
+    "android": { "package": "pt.espaconsaude.notasvoz" },
+    "ios": { "bundleIdentifier": "pt.espaconsaude.notasvoz" },
+    "plugins": [
+      ["expo-audio", {
+        "microphonePermission": "Permite gravar o ditado das tuas notas clínicas.",
+        "enableBackgroundRecording": false,
+        "enableBackgroundPlayback": false
+      }]
+    ]
+  }
+}

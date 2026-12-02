@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import OpenAI from "openai";
+import { createClient } from "@supabase/supabase-js";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { getRequiredEnv } from "@/lib/env";
 
@@ -11,11 +12,25 @@ const ALLOWED_AUDIO_TYPES = new Set(["audio/webm", "audio/mp4", "audio/mpeg", "a
 export async function POST(req: Request) {
   try {
     const supabase = await createServerSupabase();
-    const { data: { user } } = await supabase.auth.getUser();
+    const authorization = req.headers.get("authorization");
+    const token = authorization?.match(/^Bearer ([A-Za-z0-9._-]+)$/i)?.[1];
+    if (authorization !== null && (!token || token.length > 8192)) {
+      return NextResponse.json({ error: "Sessão inválida. Entra novamente." }, { status: 401 });
+    }
+    const mobileClient = token ? createClient(
+      getRequiredEnv("NEXT_PUBLIC_SUPABASE_URL"),
+      getRequiredEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY"),
+      {
+        global: { headers: { Authorization: `Bearer ${token}` } },
+        auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+      }
+    ) : null;
+    const clientForAccess = mobileClient ?? supabase;
+    const { data: { user } } = await clientForAccess.auth.getUser(token);
     if (!user) {
       return NextResponse.json({ error: "Sessão expirada. Faz login novamente." }, { status: 401 });
     }
-    const { data: profile } = await supabase.from("profile").select("id").eq("id", user.id).single();
+    const { data: profile } = await clientForAccess.from("profile").select("id").eq("id", user.id).single();
     if (!profile) return NextResponse.json({ error: "Conta sem acesso à app." }, { status: 403 });
 
     const requestBytes = Number(req.headers.get("content-length"));
